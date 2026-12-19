@@ -24,6 +24,8 @@ export async function middleware(request: NextRequest) {
 
   // ── Auth check for protected /app/* routes ─────────────────
   // (app) route group maps to /dashboard, /attendance, /tasks, etc.
+  // Signed-out visitors land on the public /info page, which hosts the
+  // sign-in form (the old behaviour sent them to /login).
   if (
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/attendance") ||
@@ -36,9 +38,9 @@ export async function middleware(request: NextRequest) {
     const { supabaseResponse, user } = await updateSession(request);
 
     if (!user) {
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(loginUrl);
+      const infoUrl = new URL("/info", request.url);
+      infoUrl.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(infoUrl);
     }
 
     return supabaseResponse;

@@ -19,7 +19,7 @@ export default async function AppLayout({
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/info");
   }
 
   // Fetch user profile from app_user table

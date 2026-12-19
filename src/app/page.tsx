@@ -3,6 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Root entry.
+ *
+ * Signed in  -> /dashboard
+ * Signed out -> /info, the public landing page with the sign-in form
+ *               (replaces the bare redirect to /login).
+ */
 export default async function HomePage() {
   const supabase = await createClient();
 
@@ -14,5 +21,5 @@ export default async function HomePage() {
     redirect("/dashboard");
   }
 
-  redirect("/login");
+  redirect("/info");
 }
