@@ -35,6 +35,7 @@ import {
   toneText,
   LINK_CLASSES,
 } from '@/components/status'
+import { ModuleGrid } from '@/components/modules/module-grid'
 import type {
   AppUser,
   Department,
@@ -220,6 +221,9 @@ export default async function DashboardPage() {
             )
           }
         />
+
+        {/* Module grid */}
+        <ModuleGrid isAdmin={false} />
 
         {/* Stats grid */}
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -517,6 +521,9 @@ export default async function DashboardPage() {
             </Button>
           }
         />
+
+        {/* Module grid */}
+        <ModuleGrid isAdmin />
 
         {/* Stats grid */}
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -959,6 +966,9 @@ export default async function DashboardPage() {
           </>
         }
       />
+
+      {/* Module grid */}
+      <ModuleGrid isAdmin />
 
       {/* Key metrics */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

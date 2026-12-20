@@ -31,6 +31,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/attendance") ||
     pathname.startsWith("/tasks") ||
     pathname.startsWith("/reports") ||
+    pathname.startsWith("/modules") ||
     pathname.startsWith("/users") ||
     pathname.startsWith("/departments") ||
     pathname.startsWith("/admin")

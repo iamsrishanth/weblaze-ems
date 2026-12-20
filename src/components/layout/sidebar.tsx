@@ -30,6 +30,13 @@ import {
   SearchIcon,
   ChevronRightIcon,
 } from "lucide-react";
+import {
+  MODULE_GROUP_LABELS,
+  moduleHref,
+  modulesInGroup,
+  moduleIcon,
+  type ModuleMeta,
+} from "@/lib/modules";
 
 export interface SidebarProps {
   user: {
@@ -41,12 +48,44 @@ export interface SidebarProps {
   };
 }
 
-const WORK_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
-  { href: "/attendance", label: "Attendance", icon: ClockIcon },
-  { href: "/tasks", label: "Tasks", icon: CheckSquareIcon },
-  { href: "/reports", label: "Reports", icon: FileTextIcon },
-] as const;
+/** Placeholder "new" dot for modules that are not built yet. */
+function draftHintFor(slug: string, draftHints: { eod: boolean; task: boolean }) {
+  if (slug === "reports") return draftHints.eod
+  if (slug === "tasks") return draftHints.task
+  return false
+}
+
+function ModuleNavItems({
+  modules,
+  pathname,
+  onNavigate,
+  draftHints,
+}: {
+  modules: ModuleMeta[];
+  pathname: string;
+  onNavigate?: () => void;
+  draftHints: { eod: boolean; task: boolean };
+}) {
+  return (
+    <>
+      {modules.map((m) => {
+        const href = moduleHref(m);
+        return (
+          <li key={m.slug} className="md:flex md:justify-center lg:block">
+            <NavItem
+              href={href}
+              label={m.title}
+              icon={moduleIcon(m.slug)}
+              active={isActivePath(pathname, href)}
+              onNavigate={onNavigate}
+              draftHint={draftHintFor(m.slug, draftHints)}
+            />
+          </li>
+        );
+      })}
+    </>
+  );
+}
 
 const ADMIN_ITEMS = [
   { href: "/admin/users", label: "Users", icon: UsersIcon },
@@ -239,25 +278,36 @@ function SidebarContent({
         </button>
 
         <p className="hidden px-3 pb-2 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase lg:block">
-          Work
+          {MODULE_GROUP_LABELS.work}
         </p>
         <ul className="space-y-0.5">
-          {WORK_ITEMS.map((item) => (
-            <li key={item.href} className="md:flex md:justify-center lg:block">
-              <NavItem
-                {...item}
-                active={isActivePath(pathname, item.href)}
-                onNavigate={onNavigate}
-                draftHint={
-                  item.href === "/reports"
-                    ? draftHints.eod
-                    : item.href === "/tasks"
-                      ? draftHints.task
-                      : false
-                }
-              />
-            </li>
-          ))}
+          <li className="md:flex md:justify-center lg:block">
+            <NavItem
+              href="/dashboard"
+              label="Dashboard"
+              icon={LayoutDashboardIcon}
+              active={isActivePath(pathname, "/dashboard")}
+              onNavigate={onNavigate}
+            />
+          </li>
+          <ModuleNavItems
+            modules={modulesInGroup("work", isAdmin)}
+            pathname={pathname}
+            onNavigate={onNavigate}
+            draftHints={draftHints}
+          />
+        </ul>
+
+        <p className="hidden px-3 pt-5 pb-2 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase lg:block">
+          {MODULE_GROUP_LABELS.employee_records}
+        </p>
+        <ul className="space-y-0.5 pt-1 md:pt-4 lg:pt-0">
+          <ModuleNavItems
+            modules={modulesInGroup("employee_records", isAdmin)}
+            pathname={pathname}
+            onNavigate={onNavigate}
+            draftHints={draftHints}
+          />
         </ul>
         {isAdmin ? (
           <>

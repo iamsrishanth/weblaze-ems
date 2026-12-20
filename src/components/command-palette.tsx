@@ -33,6 +33,7 @@ import {
   UserRoundIcon,
   SunMoonIcon,
 } from "lucide-react";
+import { modulesForRole, moduleHref, moduleIcon } from "@/lib/modules";
 
 /**
  * Command palette (Ctrl/Cmd+K) — quick navigation + actions for the
@@ -313,14 +314,32 @@ export default function CommandPalette({ role }: { role: string }) {
 
   const isAdmin = role === "admin" || role === "super_admin";
 
+  // Module registry entries become palette commands too, so a module is
+  // searchable (and reachable) from Ctrl+K without extra wiring.
+  const moduleItems: CommandItem[] = useMemo(
+    () =>
+      modulesForRole(isAdmin).map((m) => ({
+        id: `module-${m.slug}`,
+        label: m.title,
+        group: "Navigate",
+        icon: moduleIcon(m.slug),
+        keywords: `${m.description} module${m.preview ? " preview" : ""}`.toLowerCase(),
+        href: moduleHref(m),
+      })),
+    [isAdmin]
+  );
+
   const items = useMemo(
     () => [
       ...NAV_ITEMS,
+      ...moduleItems.filter(
+        (m) => !NAV_ITEMS.some((n) => n.href === m.href)
+      ),
       ...(isAdmin ? ADMIN_ITEMS : []),
       ...EXPORT_ITEMS,
       ...ACTION_ITEMS,
     ],
-    [isAdmin]
+    [isAdmin, moduleItems]
   );
 
   /** Case-insensitive match on label + keywords + group. */
