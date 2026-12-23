@@ -36,6 +36,8 @@ const monthLabel = (d: string | null | undefined) =>
     : '—'
 
 type Row = Record<string, any>
+export type DataRow = Row
+
 type Sec = Omit<PreviewSection, 'columns' | 'rows' | 'footnote'> & {
   columns: PreviewSection['columns']
   rows: Row[]
@@ -143,6 +145,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             txnRows.map((t) => ({
+              __id: t.id,
               date: dateLabel(t.txn_date),
               ref: t.reference,
               party: t.party,
@@ -176,7 +179,7 @@ async function load(
       const [claims, approvals] = await Promise.all([
         supabase
           .from('expense_claim')
-          .select('claim_no, category, amount, claim_date, status, employee:app_user(name)')
+          .select('id, claim_no, category, amount, claim_date, status, employee:app_user(name)')
           .order('claim_date', { ascending: false }),
         supabase
           .from('expense_approval')
@@ -218,6 +221,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             claimRows.map((c) => ({
+              __id: c.id,
               id: c.claim_no,
               employee: c.employee?.name ?? '—',
               category: c.category,
@@ -268,7 +272,7 @@ async function load(
       const [notes, reminders] = await Promise.all([
         supabase
           .from('diary_note')
-          .select('title, status, created_at, shared, owner:app_user(name)')
+          .select('id, title, status, created_at, shared, owner:app_user(name)')
           .order('created_at', { ascending: false }),
         supabase
           .from('diary_reminder')
@@ -296,6 +300,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             noteRows.map((n) => ({
+              __id: n.id,
               date: dateLabel(n.created_at),
               title: n.title,
               owner: n.owner?.name ?? '—',
@@ -592,6 +597,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             open.map((r) => ({
+              __id: r.id,
               id: String(r.id).slice(0, 8),
               subject: r.subject,
               raised_by: r.raiser?.name ?? '—',
@@ -610,6 +616,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             resolved.map((r) => ({
+              __id: r.id,
               id: String(r.id).slice(0, 8),
               subject: r.subject,
               raised_by: r.raiser?.name ?? '—',
@@ -626,7 +633,7 @@ async function load(
     case 'gate-pass': {
       const { data } = await supabase
         .from('gate_pass')
-        .select('pass_no, material, pass_type, status, requested_at, due_at, requester:app_user!gate_pass_requested_by_fkey(name), approver:app_user!gate_pass_approved_by_fkey(name)')
+        .select('id, pass_no, material, pass_type, status, requested_at, due_at, requester:app_user!gate_pass_requested_by_fkey(name), approver:app_user!gate_pass_approved_by_fkey(name)')
         .order('requested_at', { ascending: false })
 
       const rows = (data ?? []) as Row[]
@@ -652,6 +659,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             rows.map((r) => ({
+              __id: r.id,
               no: r.pass_no,
               item: r.material,
               type: r.pass_type,
@@ -670,6 +678,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             pending.map((r) => ({
+              __id: r.id,
               no: r.pass_no,
               item: r.material,
               requested: dateLabel(r.requested_at),
@@ -687,6 +696,7 @@ async function load(
               { key: 'status', label: 'Status', kind: 'status' },
             ],
             closed.map((r) => ({
+              __id: r.id,
               no: r.pass_no,
               item: r.material,
               date: dateLabel(r.requested_at),

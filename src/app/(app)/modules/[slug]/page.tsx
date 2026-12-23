@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 
 import { loadAuthContext } from '@/lib/auth/require-role'
 import { getModule } from '@/lib/modules'
+import { entitiesForModule } from '@/lib/module-entities'
 import { getModuleData } from '@/lib/module-data'
 import { ModulePreviewScreen } from '@/components/modules/module-preview-screen'
 
@@ -45,5 +46,12 @@ export default async function ModulePage({
 
   const data = await getModuleData(module, isAdmin)
 
-  return <ModulePreviewScreen module={module} preview={data} />
+  // Write access mirrors RLS: admin-only entities need an admin; owner-scoped
+  // ones are open to any signed-in user (the database decides per row).
+  const entity = entitiesForModule(slug)[0]
+  const canWrite = Boolean(entity) && (!entity.adminOnly || isAdmin)
+
+  return (
+    <ModulePreviewScreen module={module} preview={data} canWrite={canWrite} />
+  )
 }
