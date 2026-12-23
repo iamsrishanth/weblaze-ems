@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,15 +27,19 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-const setupSchema = z
-  .object({
-    password: z.string().min(8, "Password must be at least 8 characters"),
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  });
+// Local validation for the setup form. Deliberately zod-free: this is a
+// client component and pulling zod in shipped ~400KB of validation library to
+// the browser for two string checks.
+function validateSetup(password: string, confirmPassword: string) {
+  const errors: { password?: string; confirmPassword?: string } = {};
+  if (password.length < 8) {
+    errors.password = "Password must be at least 8 characters";
+  }
+  if (password !== confirmPassword) {
+    errors.confirmPassword = "Passwords do not match";
+  }
+  return errors;
+}
 
 // ---------------------------------------------------------------------------
 // Password strength — purely presentational heuristic (0–4). The actual
@@ -142,15 +145,8 @@ export default function SetupPage() {
     e.preventDefault();
     setErrors({});
 
-    const result = setupSchema.safeParse({ password, confirmPassword });
-    if (!result.success) {
-      const fieldErrors: typeof errors = {};
-      for (const issue of result.error.issues) {
-        const path = issue.path[0] as keyof typeof errors;
-        if (!fieldErrors[path]) {
-          fieldErrors[path] = issue.message;
-        }
-      }
+    const fieldErrors = validateSetup(password, confirmPassword);
+    if (fieldErrors.password || fieldErrors.confirmPassword) {
       setErrors(fieldErrors);
       return;
     }

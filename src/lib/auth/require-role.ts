@@ -38,58 +38,80 @@ export class AccessDeniedError extends Error {
 //   3. User's role is not in the allowed list (FORBIDDEN)
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// Cached profile lookup
+// Cached auth context
 //
-// React's `cache` deduplicates within a single request. Keyed by user id only
-// (not by the Supabase client, which is a fresh object on every call and would
-// defeat the memoisation).
+// One function loads everything an authenticated render needs: the verified
+// identity, the app_user profile row and the department. React's `cache`
+// deduplicates it within a single request, so the layout, the page and every
+// server action in that request share ONE identity check and ONE profile read
+// instead of each paying their own Supabase round-trips.
+//
+// Identity uses `getClaims()`: the project signs JWTs with asymmetric keys
+// (ES256), so the signature is verified locally against the cached JWKS
+// instead of calling the Auth server on every request.
+//
+// Returns a discriminated result so callers can tell "not signed in" from
+// "signed in but no profile row" without a second auth call.
 // ---------------------------------------------------------------------------
-const loadProfile = cache(
-  async (
-    userId: string
-  ): Promise<{ appUser: AppUser | null; profileError: unknown }> => {
+export type AuthContextResult =
+  | { kind: 'ok'; profile: AuthProfile }
+  | { kind: 'unauthenticated' }
+  | { kind: 'no_profile' }
+
+export const loadAuthContext = cache((): Promise<AuthContextResult> => {
+  return (async (): Promise<AuthContextResult> => {
     const supabase = await createClient()
-    const { data, error } = await supabase
+
+    const { data: claimsData } = await supabase.auth.getClaims()
+    const claims = claimsData?.claims
+
+    if (!claims?.sub) return { kind: 'unauthenticated' }
+
+    const { data: appUser } = await supabase
       .from('app_user')
       .select(
         'id, name, email, role, department_id, manager_id, status, must_change_pw, join_date'
       )
-      .eq('id', userId)
+      .eq('id', claims.sub)
       .maybeSingle<AppUser>()
 
-    return { appUser: data, profileError: error }
-  }
-)
+    if (!appUser) return { kind: 'no_profile' }
+
+    let department: Department | null = null
+    if (appUser.department_id) {
+      const { data: dept } = await supabase
+        .from('department')
+        .select('*')
+        .eq('id', appUser.department_id)
+        .maybeSingle<Department>()
+
+      department = dept ?? null
+    }
+
+    return { kind: 'ok', profile: { user: appUser, department } }
+  })()
+})
 
 export async function requireRole(
   allowedRoles: UserRole[]
 ): Promise<AuthProfile> {
-  const supabase = await createClient()
+  const ctx = await loadAuthContext()
 
-  // --- 1. Get the verified user from the Auth server ---
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
-
-  if (authError || !user) {
+  if (ctx.kind === 'unauthenticated') {
     throw new AccessDeniedError(
       'Authentication required. Please log in.',
       'UNAUTHENTICATED'
     )
   }
 
-  // --- 2. Fetch the user's profile from app_user ---
-  // Cached per request: a dashboard render triggers many server actions and
-  // each one would otherwise re-read the same profile row.
-  const { appUser, profileError } = await loadProfile(user.id)
-
-  if (profileError || !appUser) {
+  if (ctx.kind === 'no_profile') {
     throw new AccessDeniedError(
       'User profile not found. Contact an administrator.',
       'FORBIDDEN'
     )
   }
+
+  const { user: appUser, department } = ctx.profile
 
   if (appUser.status !== 'active') {
     throw new AccessDeniedError(
@@ -98,24 +120,11 @@ export async function requireRole(
     )
   }
 
-  // --- 3. Role check ---
   if (!allowedRoles.includes(appUser.role)) {
     throw new AccessDeniedError(
       `Insufficient permissions. Required roles: ${allowedRoles.join(', ')}. Your role: ${appUser.role}`,
       'FORBIDDEN'
     )
-  }
-
-  // --- 4. Optionally load the department ---
-  let department: Department | null = null
-  if (appUser.department_id) {
-    const { data: dept } = await supabase
-      .from('department')
-      .select('*')
-      .eq('id', appUser.department_id)
-      .maybeSingle<Department>()
-
-    department = dept ?? null
   }
 
   return { user: appUser, department }

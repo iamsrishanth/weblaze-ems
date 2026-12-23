@@ -31,11 +31,11 @@ import type {
 } from '@/lib/module-previews'
 
 /**
- * Generic preview screen for a UI-only module.
+ * Generic module screen.
  *
- * Renders the module's header, KPIs and section tabs from the registry +
- * sample data. Deliberately performs no data access: there are no server
- * actions, no Supabase client and no queries in this file.
+ * Renders the module's header, KPIs and section tabs from the registry and
+ * the data returned by getModuleData(). Read-only: it renders rows but
+ * performs no writes and has no create/edit actions.
  */
 export function ModulePreviewScreen({
   module,
@@ -54,24 +54,23 @@ export function ModulePreviewScreen({
         title={module.title}
         description={module.description}
         actions={
-          <Button size="sm" disabled title="Not available in preview">
+          <Button size="sm" disabled title="Creating records is not implemented yet">
             <PlusIcon className="size-3.5" />
             New
           </Button>
         }
       />
 
-      {/* Preview notice */}
+      {/* Read-only notice */}
       <div
         role="note"
         className="flex items-start gap-3 rounded-xl border border-status-partial/25 bg-status-partial/10 px-4 py-3 text-sm text-muted-foreground"
       >
         <InfoIcon className="mt-0.5 size-4 shrink-0 text-status-partial" />
         <p className="leading-relaxed">
-          <span className="font-medium text-foreground">Preview.</span>{' '}
-          This module is UI-only for now — it shows sample data and does not
-          read from or write to the database. Actions are disabled until the
-          module is connected.
+          <span className="font-medium text-foreground">Read-only.</span>{' '}
+          This module shows live data from the database. Creating and editing
+          records is not implemented yet, so actions are disabled.
         </p>
       </div>
 

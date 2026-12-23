@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { loadAuthContext } from "@/lib/auth/require-role";
 import Sidebar from "@/components/layout/sidebar";
 import CommandPalette from "@/components/command-palette";
 import ConnectivityToast from "@/components/connectivity-toast";
@@ -12,36 +12,22 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
+  // Cached per request: the page below reuses this same identity + profile
+  // read instead of issuing its own Supabase round-trips.
+  const auth = await loadAuthContext();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  if (auth.kind === "unauthenticated") {
     redirect("/info");
   }
 
-  // Fetch user profile from app_user table
-  const { data: profile } = await supabase
-    .from("app_user")
-    .select("name, role, department_id")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const userName = profile?.name || user.email?.split("@")[0] || "User";
-  const userRole = profile?.role || "employee";
-
-  // Fetch department name if user has a department
-  let userDepartment: string | null = null;
-  if (profile?.department_id) {
-    const { data: dept } = await supabase
-      .from("department")
-      .select("name")
-      .eq("id", profile.department_id)
-      .maybeSingle();
-    userDepartment = dept?.name ?? null;
+  const profile = auth.kind === "ok" ? auth.profile : null;
+  if (!profile) {
+    redirect("/info");
   }
+
+  const userName = profile.user.name || "User";
+  const userRole = profile.user.role || "employee";
+  const userDepartment = profile.department?.name ?? null;
 
   return (
     <div className="min-h-screen">
@@ -55,8 +41,8 @@ export default async function AppLayout({
       </a>
       <Sidebar
         user={{
-          id: user.id,
-          email: user.email,
+          id: profile.user.id,
+          email: profile.user.email,
           name: userName,
           role: userRole,
           department: userDepartment,

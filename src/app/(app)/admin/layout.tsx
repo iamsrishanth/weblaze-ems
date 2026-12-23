@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { loadAuthContext } from '@/lib/auth/require-role'
 import { PageHeader } from '@/components/page-header'
 import { AdminNav } from './admin-nav'
 
@@ -10,23 +10,14 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createClient()
+  // Request-cached context: shares the (app) layout's identity + profile read.
+  const auth = await loadAuthContext()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
+  if (auth.kind === 'unauthenticated') {
     redirect('/login?redirect=/admin/users')
   }
 
-  const { data: profile } = await supabase
-    .from('app_user')
-    .select('role, department_id')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  if (!profile || !['admin', 'super_admin'].includes(profile.role)) {
+  if (auth.kind !== 'ok' || !['admin', 'super_admin'].includes(auth.profile.user.role)) {
     redirect('/dashboard')
   }
 
@@ -37,7 +28,7 @@ export default async function AdminLayout({
         description="Manage users and departments for your organization."
       />
 
-      <AdminNav role={profile.role} />
+      <AdminNav role={auth.profile.user.role} />
 
       {children}
     </div>

@@ -1,17 +1,19 @@
 import { notFound, redirect } from 'next/navigation'
 
-import { createClient } from '@/lib/supabase/server'
+import { loadAuthContext } from '@/lib/auth/require-role'
 import { getModule } from '@/lib/modules'
-import { getModulePreview } from '@/lib/module-previews'
+import { getModuleData } from '@/lib/module-data'
 import { ModulePreviewScreen } from '@/components/modules/module-preview-screen'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Generic screen for a UI-only module (/modules/<slug>).
+ * Generic screen for a module (/modules/<slug>).
  *
- * Auth mirrors the (app) shell. Access is role-gated from the registry, and
- * the screen itself renders sample data only — no queries are issued here.
+ * Auth mirrors the (app) shell: identity + profile come from the
+ * request-cached auth context. Access is role-gated from the registry, and
+ * the screen itself is read-only: rows are loaded through the caller's
+ * RLS-scoped client by getModuleData().
  */
 export default async function ModulePage({
   params,
@@ -24,33 +26,24 @@ export default async function ModulePage({
   // Unknown module, or one that has its own dedicated route.
   if (!module || module.href) notFound()
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const auth = await loadAuthContext()
 
-  if (!user) {
+  if (auth.kind === 'unauthenticated') {
     redirect(`/info?redirect=/modules/${slug}`)
   }
 
-  const { data: profile } = await supabase
-    .from('app_user')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle()
+  if (auth.kind !== 'ok') {
+    redirect('/dashboard')
+  }
 
   const isAdmin =
-    profile?.role === 'admin' || profile?.role === 'super_admin'
+    auth.profile.user.role === 'admin' || auth.profile.user.role === 'super_admin'
 
   if (module.roles === 'admin' && !isAdmin) {
     redirect('/dashboard')
   }
 
-  const preview = getModulePreview(slug)
+  const data = await getModuleData(module, isAdmin)
 
-  if (!preview) {
-    notFound()
-  }
-
-  return <ModulePreviewScreen module={module} preview={preview} />
+  return <ModulePreviewScreen module={module} preview={data} />
 }

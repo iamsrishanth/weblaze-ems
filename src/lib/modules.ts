@@ -95,7 +95,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'work',
     roles: 'admin',
     sections: ['Items', 'Low Stock', 'Movements'],
-    preview: true,
+    preview: false,
   },
   {
     slug: 'gate-pass',
@@ -104,7 +104,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'work',
     roles: 'admin',
     sections: ['Requests', 'Approvals', 'History'],
-    preview: true,
+    preview: false,
   },
 
   // ---- Employee Records (new, UI preview) ----
@@ -115,7 +115,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'employee_records',
     roles: 'admin',
     sections: ['Overview', 'Transactions', 'Budgets'],
-    preview: true,
+    preview: false,
   },
   {
     slug: 'expenses',
@@ -124,7 +124,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'employee_records',
     roles: 'admin',
     sections: ['Claims', 'Approvals', 'Categories'],
-    preview: true,
+    preview: false,
   },
   {
     slug: 'diary',
@@ -133,7 +133,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'employee_records',
     roles: 'all',
     sections: ['Notes', 'Reminders'],
-    preview: true,
+    preview: false,
   },
   {
     slug: 'hr-payroll',
@@ -142,7 +142,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'employee_records',
     roles: 'admin',
     sections: ['Employees', 'Salary', 'Payslips'],
-    preview: true,
+    preview: false,
   },
   {
     slug: 'tally',
@@ -151,7 +151,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'employee_records',
     roles: 'admin',
     sections: ['Ledgers', 'Vouchers', 'Reconciliation'],
-    preview: true,
+    preview: false,
   },
   {
     slug: 'report-cards',
@@ -160,7 +160,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'employee_records',
     roles: 'admin',
     sections: ['Overview', 'By Employee', 'Download'],
-    preview: true,
+    preview: false,
   },
   {
     slug: 'concerns',
@@ -169,7 +169,7 @@ export const MODULES: ModuleMeta[] = [
     group: 'employee_records',
     roles: 'all',
     sections: ['Open', 'Resolved'],
-    preview: true,
+    preview: false,
   },
 ]
 

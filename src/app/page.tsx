@@ -13,11 +13,11 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Asymmetric JWT signing keys are configured, so this verifies the token
+  // locally against the cached JWKS instead of calling the Auth server.
+  const { data } = await supabase.auth.getClaims();
 
-  if (user) {
+  if (data?.claims?.sub) {
     redirect("/dashboard");
   }
 

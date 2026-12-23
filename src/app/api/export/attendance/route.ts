@@ -16,16 +16,18 @@ export async function GET(request: Request) {
   try {
     const supabase = await createClient()
     
-    // Auth check
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
+    // Auth check — asymmetric signing keys are configured, so this verifies
+    // locally against the cached JWKS instead of calling the Auth server.
+    const { data: claimsData } = await supabase.auth.getClaims()
+    const user = claimsData?.claims
+    if (!user?.sub) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     
     const { data: profile } = await supabase
       .from('app_user')
       .select('role, department_id')
-      .eq('id', user.id)
+      .eq('id', user.sub)
       .maybeSingle()
     
     if (!profile) {
@@ -36,40 +38,49 @@ export async function GET(request: Request) {
     const month = searchParams.get('month') // YYYY-MM
     const userId = searchParams.get('userId')
     
-    // Build query
-    let query = supabase
-      .from('attendance')
-      .select('*, app_user!inner(name, email, department_id)')
-      .order('work_date', { ascending: false })
-    
-    // Role-based scoping
-    if (profile.role === 'employee') {
-      query = query.eq('user_id', user.id)
-    } else if (profile.role === 'admin') {
-      query = query.eq('app_user.department_id', profile.department_id!)
-    }
-    // super_admin sees all
-    
-    if (month) {
-      query = query.gte('work_date', `${month}-01`).lt('work_date', getNextMonth(month))
-    }
-    
-    if (userId && profile.role !== 'employee') {
-      query = query.eq('user_id', userId)
-    }
-    
-    const { data, error } = await query
-    
-    if (error) throw error
-    
-    // Build CSV
+    // Build query. Paginated in batches of 1000: PostgREST silently caps an
+    // unpaginated response (max-rows), so a big export would lose rows.
     const header = 'Name,Email,Date,Check In,Check Out,Status,Hours'
-    const rows = (data as any[]).map((r: any) => {
-      const name = r.app_user?.name ?? ''
-      const email = r.app_user?.email ?? ''
-      return `"${name}","${email}","${r.work_date}","${r.check_in_at || ''}","${r.check_out_at || ''}","${r.status}","${r.total_hours || ''}"`
-    })
-    
+    const rows: string[] = []
+    const PAGE = 1000
+
+    for (let from = 0; ; from += PAGE) {
+      let query = supabase
+        .from('attendance')
+        .select('*, app_user!inner(name, email, department_id)')
+        .order('work_date', { ascending: false })
+        .range(from, from + PAGE - 1)
+
+      // Role-based scoping
+      if (profile.role === 'employee') {
+        query = query.eq('user_id', user.sub)
+      } else if (profile.role === 'admin') {
+        query = query.eq('app_user.department_id', profile.department_id!)
+      }
+      // super_admin sees all
+
+      if (month) {
+        query = query.gte('work_date', `${month}-01`).lt('work_date', getNextMonth(month))
+      }
+
+      if (userId && profile.role !== 'employee') {
+        query = query.eq('user_id', userId)
+      }
+
+      const { data, error } = await query
+
+      if (error) throw error
+
+      const batch = (data as any[]) ?? []
+      for (const r of batch) {
+        const name = r.app_user?.name ?? ''
+        const email = r.app_user?.email ?? ''
+        rows.push(`"${name}","${email}","${r.work_date}","${r.check_in_at || ''}","${r.check_out_at || ''}","${r.status}","${r.total_hours || ''}"`)
+      }
+
+      if (batch.length < PAGE) break
+    }
+
     const csv = [header, ...rows].join('\n')
     
     return new NextResponse(csv, {

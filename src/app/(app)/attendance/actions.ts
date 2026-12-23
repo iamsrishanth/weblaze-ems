@@ -377,11 +377,13 @@ export async function getTeamAttendance(params?: {
       return []
     }
 
-    // Get attendance for these users on the given date
+    // Get attendance for these users on the given date. Only the columns the
+    // team table renders are fetched (was `select('*')`, which pulled IP and
+    // geo audit fields for every member on every load).
     const userIds = users.map((u) => u.id)
     const { data: attendanceRecords, error: attError } = await supabase
       .from('attendance')
-      .select('*')
+      .select('id, user_id, work_date, check_in_at, check_out_at, status, total_hours')
       .in('user_id', userIds)
       .eq('work_date', date)
 

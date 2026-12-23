@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { loadAuthContext } from '@/lib/auth/require-role'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
 import {
@@ -61,11 +62,11 @@ const isSalesDept = (dept: Department | null) =>
 export default async function DashboardPage() {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // Identity + profile + department come from the request-cached context, so
+  // this page shares the layout's single Supabase read instead of repeating it.
+  const auth = await loadAuthContext()
 
-  if (!user) {
+  if (auth.kind === 'unauthenticated') {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <AlertCircle className="mb-2 size-8 text-status-warning" />
@@ -79,14 +80,7 @@ export default async function DashboardPage() {
     )
   }
 
-  // Fetch profile
-  const { data: profile } = await supabase
-    .from('app_user')
-    .select('*')
-    .eq('id', user.id)
-    .maybeSingle<AppUser>()
-
-  if (!profile) {
+  if (auth.kind === 'no_profile') {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <AlertCircle className="mb-2 size-8 text-status-warning" />
@@ -97,16 +91,8 @@ export default async function DashboardPage() {
     )
   }
 
-  // Fetch department
-  let department: Department | null = null
-  if (profile.department_id) {
-    const { data: dept } = await supabase
-      .from('department')
-      .select('*')
-      .eq('id', profile.department_id)
-      .maybeSingle<Department>()
-    department = dept ?? null
-  }
+  const profile = auth.profile.user
+  const department = auth.profile.department
 
   const today = orgToday()
 
@@ -741,9 +727,10 @@ export default async function DashboardPage() {
   // =========================================================================
 
   // --- Core queries ---
-  // These eight reads are independent. Issued in parallel instead of paying
-  // eight sequential round-trips on every dashboard load. Count-only queries
-  // ask for `id`; row queries fetch only the columns the UI renders.
+  // Every read this branch needs is independent once the sales aggregate is
+  // computed in memory, so they all go out in ONE parallel batch instead of
+  // four sequential waves (core -> week -> sales -> recent weekly).
+  // Count-only queries ask for `id`; row queries fetch only rendered columns.
   const [
     { count: totalDepartments },
     { data: allDepartmentsRaw },
@@ -751,6 +738,11 @@ export default async function DashboardPage() {
     { count: eodSubmittedToday },
     { data: allActiveUsers },
     { data: allEODs },
+    { count: weeklyReportsThisWeek },
+    { data: weekMetrics },
+    { count: presentThisWeek },
+    { data: recentWeeklyReports },
+    { data: todayMetricsAll },
   ] = await Promise.all([
     supabase
       .from('department')
@@ -779,6 +771,34 @@ export default async function DashboardPage() {
       .from('eod_report')
       .select('user_id, status')
       .eq('report_date', today),
+    // weekly stats
+    supabase
+      .from('weekly_report')
+      .select('id', { count: 'exact', head: true })
+      .eq('week_start', weekStart),
+    supabase
+      .from('daily_metrics')
+      .select('leads, calls')
+      .gte('entry_date', weekStart)
+      .lte('entry_date', weekEnd),
+    supabase
+      .from('attendance')
+      .select('id', { count: 'exact', head: true })
+      .gte('work_date', weekStart)
+      .lte('work_date', weekEnd)
+      .in('status', ['present', 'late', 'half_day']),
+    // recent weekly reports
+    supabase
+      .from('weekly_report')
+      .select('*')
+      .order('week_start', { ascending: false })
+      .limit(4),
+    // today's metrics for everyone; the sales aggregate below filters in memory
+    // instead of depending on the user list (which is what made this a wave).
+    supabase
+      .from('daily_metrics')
+      .select('user_id, entry_date, leads, calls')
+      .eq('entry_date', today),
   ])
 
   // Narrowed selects come back with a structural row type; cast once here so
@@ -819,34 +839,7 @@ export default async function DashboardPage() {
       ? Math.round(((presentToday ?? 0) / (totalEmployees ?? 1)) * 100)
       : 0
 
-  // =========================================================================
-  // Phase 6: This Week Stats
-  // =========================================================================
-
-  // Weekly stats — three independent reads, issued in parallel
-  const [
-    { count: weeklyReportsThisWeek },
-    { data: weekMetrics },
-    { data: weekAttendance },
-  ] = await Promise.all([
-    supabase
-      .from('weekly_report')
-      .select('id', { count: 'exact', head: true })
-      .eq('week_start', weekStart),
-    // total leads & calls this week
-    supabase
-      .from('daily_metrics')
-      .select('leads, calls')
-      .gte('entry_date', weekStart)
-      .lte('entry_date', weekEnd),
-    // attendance rows for the week
-    supabase
-      .from('attendance')
-      .select('status')
-      .gte('work_date', weekStart)
-      .lte('work_date', weekEnd),
-  ])
-
+  // --- This week stats ---
   const totalLeadsWeek =
     weekMetrics?.reduce((sum: number, m: any) => sum + (m.leads ?? 0), 0) ?? 0
   const totalCallsWeek =
@@ -855,28 +848,16 @@ export default async function DashboardPage() {
   const totalWorkDays = 6 // Mon–Sat
   const totalPossibleCheckins =
     (totalEmployees ?? 0) * totalWorkDays
-  const presentThisWeek =
-    weekAttendance?.filter(
-      (a: any) =>
-        a.status === 'present' ||
-        a.status === 'late' ||
-        a.status === 'half_day',
-    ).length ?? 0
   const avgAttendanceRate =
     totalPossibleCheckins > 0
-      ? Math.round((presentThisWeek / totalPossibleCheckins) * 100)
+      ? Math.round(((presentThisWeek ?? 0) / totalPossibleCheckins) * 100)
       : 0
 
-  // =========================================================================
-  // Phase 6: Sales Department Metrics Comparison
-  // =========================================================================
-
-  // Find sales departments
+  // --- Sales department metrics comparison (in memory) ---
   const salesDepts = (allDepartments ?? []).filter(
     (d: Department) => isSalesDept(d),
   )
 
-  // Get today's metrics for all users in sales departments
   const salesDeptIds = salesDepts.map((d) => d.id)
   const salesDeptUserIds: string[] =
     salesDeptIds.length > 0
@@ -885,15 +866,9 @@ export default async function DashboardPage() {
           .map((u: any) => u.id)
       : []
 
-  let todaySalesMetrics: any[] = []
-  if (salesDeptUserIds.length > 0) {
-    const { data: sm } = await supabase
-      .from('daily_metrics')
-          .select('user_id, entry_date, leads, calls')
-      .in('user_id', salesDeptUserIds)
-      .eq('entry_date', today)
-    todaySalesMetrics = sm ?? []
-  }
+  const todaySalesMetrics: any[] = (todayMetricsAll ?? []).filter((m: any) =>
+    salesDeptUserIds.includes(m.user_id),
+  )
 
   // Per-department sales aggregates
   const salesDeptAggregates = salesDepts.map((dept) => {
@@ -920,16 +895,6 @@ export default async function DashboardPage() {
       callsTarget: (dept as any).calls_target ?? 0,
     }
   })
-
-  // =========================================================================
-  // Phase 6: Recent Weekly Reports
-  // =========================================================================
-
-  const { data: recentWeeklyReports } = await supabase
-    .from('weekly_report')
-    .select('*')
-    .order('week_start', { ascending: false })
-    .limit(4)
 
   return (
     <div className="space-y-6">
